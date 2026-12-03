@@ -298,53 +298,61 @@
 
 <section id="telaLogin" class="login">
     <h1>Pronto Socorro</h1>
-    <p>Escolha como deseja acessar o sistema.</p>
+    <p>Acesso restrito aos profissionais autorizados.</p>
 
     <div class="login-grid">
         <div class="card">
-            <h2>Funcionários</h2>
+            <h2>Entrar no sistema</h2>
+            <label>CPF profissional
+                <input id="cpfFuncionario" maxlength="14" autocomplete="username" placeholder="000.000.000-00">
+            </label>
+            <label>Senha
+                <input id="senhaFuncionario" type="password" autocomplete="current-password" placeholder="Sua senha">
+            </label>
+            <div class="botoes">
+                <button class="btn" onclick="entrarComoFuncionario()">Entrar</button>
+            </div>
+            <p><small>Utilize o CPF e a senha cadastrados pelo administrador do sistema.</small></p>
+        </div>
 
-            <label>
-                Perfil
-                <select id="perfilFuncionario">
+        <div class="card">
+            <h2>Cadastro de profissionais</h2>
+            <p><small>Área administrativa. O cadastro exige a chave de administração configurada no arquivo backend/.env.</small></p>
+            <label>Chave de administração
+                <input id="chaveAdmin" type="password" autocomplete="off">
+            </label>
+            <label>Nome completo
+                <input id="novoProfNome" maxlength="150" autocomplete="name">
+            </label>
+            <label>CPF
+                <input id="novoProfCpf" maxlength="14" placeholder="000.000.000-00">
+            </label>
+            <label>Perfil profissional
+                <select id="novoProfPerfil">
                     <option value="secretaria">Secretária</option>
                     <option value="enfermeira">Enfermeira</option>
                     <option value="medico">Médico</option>
                 </select>
             </label>
-
-            <label>
-                Senha
-                <input id="senhaFuncionario" type="password">
+            <label>Registro profissional (CRM/COREN, quando aplicável)
+                <input id="novoProfRegistro" maxlength="30">
             </label>
-
-            <div class="botoes">
-                <button class="btn" onclick="entrarComoFuncionario()">Entrar</button>
-            </div>
-
-            <p><small>Senha para testes: 1234</small></p>
-        </div>
-
-        <div class="card">
-            <h2>Paciente</h2>
-
-            <p>
-                Digite seu CPF para solicitar ou acompanhar
-                um atendimento.
-            </p>
-
-            <label>
-                CPF
-                <input id="cpfLoginPaciente" maxlength="14">
+            <label>E-mail
+                <input id="novoProfEmail" type="email" maxlength="150" autocomplete="email">
             </label>
-
+            <label>Senha (mínimo de 8 caracteres)
+                <input id="novoProfSenha" type="password" minlength="8" autocomplete="new-password">
+            </label>
+            <label>Confirmar senha
+                <input id="novoProfConfirmarSenha" type="password" minlength="8" autocomplete="new-password">
+            </label>
             <div class="botoes">
-                <button class="btn" onclick="entrarComoPaciente()">Acessar</button>
+                <button class="btn" onclick="cadastrarProfissional()">Cadastrar profissional</button>
             </div>
+            <p><small>Somente pessoas com a chave administrativa podem criar contas profissionais.</small></p>
         </div>
     </div>
 </section>
-
 
 <div id="sistemaFuncionarios" hidden>
 
@@ -604,67 +612,6 @@
 </div>
 
 
-<div id="areaPaciente" hidden>
-
-    <header>
-        <h1>Área do Paciente</h1>
-
-        <button class="botao-sair" onclick="sair()">
-            Sair
-        </button>
-    </header>
-
-    <main>
-
-        <div id="cadastroPaciente" class="card">
-            <h2>Solicitar atendimento</h2>
-
-            <p>
-                Informe seus sintomas.
-                A urgência será definida pela enfermagem.
-            </p>
-
-            <form onsubmit="criarAtendimentoPaciente(event)">
-                <label>
-                    Nome completo *
-                    <input id="nomeNovoPaciente">
-                </label>
-
-                <label>
-                    Data de nascimento *
-                    <input id="nascimentoNovoPaciente" type="date">
-                </label>
-
-                <label>
-                    Telefone
-                    <input id="telefoneNovoPaciente">
-                </label>
-
-                <label>
-                    Sintomas *
-                    <textarea
-                        id="sintomasNovoPaciente"
-                        rows="5"
-                        placeholder="Descreva o que está sentindo..."
-                    ></textarea>
-                </label>
-
-                <div class="botoes">
-                    <button class="btn">Solicitar atendimento</button>
-                </div>
-            </form>
-        </div>
-
-
-        <div id="acompanhamentoPaciente" class="card" hidden>
-            <h2>Meu atendimento</h2>
-            <div id="dadosAtendimentoPaciente"></div>
-        </div>
-
-    </main>
-</div>
-
-
 <dialog id="janelaAlta">
     <h2>Confirmar alta médica?</h2>
 
@@ -686,48 +633,54 @@
 
 <script>
 
-const nomeBanco = "pronto_socorro";
-
-let atendimentos =
-    JSON.parse(localStorage.getItem(nomeBanco)) || [];
-
+const API_URL = "http://localhost:3000/api";
+let tokenAPI = "";
+let atendimentos = [];
 let perfilAtual = "";
-let cpfPacienteLogado = "";
-
 let atendimentoSelecionado = null;
 let prescricaoEmAndamento = null;
 
+async function apiFetch(endpoint, options = {}) {
+    const headers = { "Content-Type": "application/json", ...(options.headers || {}) };
+    if (tokenAPI) headers.Authorization = "Bearer " + tokenAPI;
+    let response;
+    try {
+        response = await fetch(API_URL + endpoint, { ...options, headers });
+    } catch (_) {
+        throw new Error("Não foi possível acessar o servidor local. Confira se o backend está iniciado e se a porta 3000 está livre.");
+    }
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.erro || "Falha ao comunicar com a API.");
+    return data;
+}
 
-/* BANCO TEMPORÁRIO */
+async function carregarAtendimentos() {
+    try { atendimentos = await apiFetch("/state"); }
+    catch (error) { atendimentos = []; mostrarMensagem(error.message); }
+}
 
-function salvarNoBanco() {
-    localStorage.setItem(
-        nomeBanco,
-        JSON.stringify(atendimentos)
-    );
+async function salvarNoBanco() {
+    try {
+        await apiFetch("/state", { method: "PUT", body: JSON.stringify(atendimentos) });
+        return true;
+    } catch (error) {
+        mostrarMensagem(error.message);
+        // Recarrega a versão persistida para não deixar a interface aparentar sucesso.
+        try { await carregarAtendimentos(); } catch (_) {}
+        return false;
+    }
 }
 
 function procurarAtendimento(id) {
-    return atendimentos.find(
-        atendimento => atendimento.id === id
-    );
+    return atendimentos.find(atendimento => atendimento.id === id);
 }
-
 function gerarNumeroAtendimento() {
     let ultimoNumero = 0;
-
     atendimentos.forEach(function(atendimento) {
-        let numero = Number(
-            atendimento.numero.replace("AT", "")
-        );
-
-        if (numero > ultimoNumero) {
-            ultimoNumero = numero;
-        }
+        let numero = Number(String(atendimento.numero || "").replace("AT", ""));
+        if (numero > ultimoNumero) ultimoNumero = numero;
     });
-
-    return "AT" +
-        String(ultimoNumero + 1).padStart(4, "0");
+    return "AT" + String(ultimoNumero + 1).padStart(4, "0");
 }
 
 
@@ -781,74 +734,54 @@ function nomeDaSituacao(situacao) {
 
 /* LOGIN */
 
-function entrarComoFuncionario() {
-    let perfil =
-        document.getElementById("perfilFuncionario").value;
-
-    let senha =
-        document.getElementById("senhaFuncionario").value;
-
-    if (senha !== "1234") {
-        mostrarMensagem("Senha incorreta.");
-        return;
-    }
-
-    perfilAtual = perfil;
-
-    document.getElementById("telaLogin").hidden = true;
-    document.getElementById("sistemaFuncionarios").hidden = false;
-
-    document.getElementById("formularioRecepcao").hidden =
-        perfilAtual !== "secretaria";
-
-    document.getElementById("botaoMedico").hidden =
-        perfilAtual !== "medico";
-    document.getElementById("botaoTriagem").hidden =
-        perfilAtual !== "enfermeira";
-    document.getElementById("botaoRecepcao").hidden =
-        perfilAtual === "enfermeira" || perfilAtual === "medico";
-
-    let nomePerfil =
-        perfilAtual.charAt(0).toUpperCase() +
-        perfilAtual.slice(1);
-
-    document.getElementById("nomePerfil").textContent =
-        nomePerfil;
-
-    if (perfilAtual === "enfermeira") {
-        mostrarTela("triagem");
-    } else if (perfilAtual === "medico") {
-        mostrarTela("medico");
-    } else {
-        mostrarTela("recepcao");
-    }
+async function entrarComoFuncionario() {
+    const cpf = retirarPontuacaoCpf(document.getElementById("cpfFuncionario").value);
+    const senha = document.getElementById("senhaFuncionario").value;
+    if (cpf.length !== 11 || !senha) { mostrarMensagem("Informe CPF e senha."); return; }
+    try {
+        const resultado = await apiFetch("/login/funcionario", { method: "POST", body: JSON.stringify({ cpf, senha }) });
+        tokenAPI = resultado.token;
+        perfilAtual = resultado.perfil;
+        await carregarAtendimentos();
+        document.getElementById("telaLogin").hidden = true;
+        document.getElementById("sistemaFuncionarios").hidden = false;
+        document.getElementById("formularioRecepcao").hidden = perfilAtual !== "secretaria";
+        document.getElementById("botaoMedico").hidden = perfilAtual !== "medico";
+        document.getElementById("botaoTriagem").hidden = perfilAtual !== "enfermeira";
+        document.getElementById("botaoRecepcao").hidden = perfilAtual !== "secretaria";
+        document.getElementById("nomePerfil").textContent = resultado.nome || "Profissional";
+        if (perfilAtual === "enfermeira") mostrarTela("triagem");
+        else if (perfilAtual === "medico") mostrarTela("medico");
+        else mostrarTela("recepcao");
+    } catch (error) { mostrarMensagem(error.message); }
 }
 
-function entrarComoPaciente() {
-    let cpf = retirarPontuacaoCpf(
-        document.getElementById("cpfLoginPaciente").value
-    );
-
-    if (cpf.length !== 11) {
-        mostrarMensagem("Digite um CPF válido.");
-        return;
-    }
-
-    perfilAtual = "paciente";
-    cpfPacienteLogado = cpf;
-
-    document.getElementById("telaLogin").hidden = true;
-    document.getElementById("areaPaciente").hidden = false;
-
-    mostrarAreaPaciente();
+async function cadastrarProfissional() {
+    const senha = document.getElementById("novoProfSenha").value;
+    const confirmar = document.getElementById("novoProfConfirmarSenha").value;
+    if (senha !== confirmar) { mostrarMensagem("As senhas não coincidem."); return; }
+    const dados = {
+        chaveAdmin: document.getElementById("chaveAdmin").value,
+        nome: document.getElementById("novoProfNome").value.trim(),
+        cpf: retirarPontuacaoCpf(document.getElementById("novoProfCpf").value),
+        perfil: document.getElementById("novoProfPerfil").value,
+        registro: document.getElementById("novoProfRegistro").value.trim(),
+        email: document.getElementById("novoProfEmail").value.trim(),
+        senha
+    };
+    try {
+        const resultado = await apiFetch("/admin/profissionais", { method: "POST", body: JSON.stringify(dados) });
+        mostrarMensagem(resultado.mensagem || "Profissional cadastrado com sucesso.");
+        ["novoProfNome","novoProfCpf","novoProfRegistro","novoProfEmail","novoProfSenha","novoProfConfirmarSenha"].forEach(id => document.getElementById(id).value = "");
+    } catch (error) { mostrarMensagem(error.message); }
 }
 
 function sair() {
     perfilAtual = "";
-    cpfPacienteLogado = "";
+    tokenAPI = "";
+    atendimentos = [];
 
     document.getElementById("sistemaFuncionarios").hidden = true;
-    document.getElementById("areaPaciente").hidden = true;
     document.getElementById("telaLogin").hidden = false;
     document.getElementById("botaoRecepcao").hidden = false;
     document.getElementById("botaoTriagem").hidden = true;
@@ -883,7 +816,7 @@ function mostrarTela(tela) {
 
 /* RECEPÇÃO */
 
-function salvarAtendimento(evento) {
+async function salvarAtendimento(evento) {
     evento.preventDefault();
 
     let nome =
@@ -926,14 +859,13 @@ function salvarAtendimento(evento) {
     let sintomas =
         document.getElementById("sintomasPaciente").value;
 
+    let mensagemSucesso;
     if (id) {
-        let atendimento =
-            procurarAtendimento(Number(id));
-
+        let atendimento = procurarAtendimento(Number(id));
+        if (!atendimento) { mostrarMensagem("Atendimento não encontrado."); return; }
         atendimento.paciente = paciente;
         atendimento.sintomas = sintomas;
-
-        mostrarMensagem("Atendimento atualizado.");
+        mensagemSucesso = "Atendimento atualizado.";
     } else {
         let novoAtendimento = {
             id: Date.now(),
@@ -946,13 +878,15 @@ function salvarAtendimento(evento) {
         };
 
         atendimentos.push(novoAtendimento);
-
-        mostrarMensagem("Atendimento registrado.");
+        mensagemSucesso = "Atendimento registrado.";
     }
 
-    salvarNoBanco();
-    limparFormulario();
-    listarAtendimentos();
+
+    if (await salvarNoBanco()) {
+        limparFormulario();
+        listarAtendimentos();
+        mostrarMensagem(mensagemSucesso);
+    }
 }
 
 function limparFormulario() {
@@ -1005,7 +939,7 @@ function editarAtendimento(id) {
     document.getElementById("cancelarEdicao").hidden = false;
 }
 
-function cancelarAtendimento(id) {
+async function cancelarAtendimento(id) {
     let atendimento = procurarAtendimento(id);
 
     let confirmar = confirm(
@@ -1020,10 +954,10 @@ function cancelarAtendimento(id) {
 
     atendimento.situacao = "cancelado";
 
-    salvarNoBanco();
-    listarAtendimentos();
-
-    mostrarMensagem("Atendimento cancelado.");
+    if (await salvarNoBanco()) {
+        listarAtendimentos();
+        mostrarMensagem("Atendimento cancelado.");
+    }
 }
 
 
@@ -1085,7 +1019,7 @@ function selecionarPacienteTriagem(id) {
     document.getElementById("triagemObservacoes").value = t.observacoes || "";
 }
 
-function salvarTriagem(evento) {
+async function salvarTriagem(evento) {
     evento.preventDefault();
     const id = Number(document.getElementById("idPacienteTriagem").value);
     const a = procurarAtendimento(id);
@@ -1115,11 +1049,14 @@ function salvarTriagem(evento) {
     a.urgencia = urgencia;
     a.situacao = "aguardando_medico";
 
-    salvarNoBanco();
-    mostrarMensagem("Triagem salva. Paciente encaminhado para a fila médica.");
-    document.getElementById("formTriagem").reset();
-    limparSelecaoTriagem();
-    mostrarFilaTriagem();
+    if (await salvarNoBanco()) {
+        mostrarMensagem("Triagem salva. Paciente encaminhado para a fila médica.");
+        document.getElementById("formTriagem").reset();
+        limparSelecaoTriagem();
+        mostrarFilaTriagem();
+        mostrarFilaMedico();
+        listarAtendimentos();
+    }
 }
 
 function limparSelecaoTriagem() {
@@ -1136,22 +1073,31 @@ function limparSelecaoTriagem() {
 
 /* TRIAGEM — compatibilidade com a tabela da recepção */
 
-function realizarTriagem(id, urgencia) {
+async function realizarTriagem(id, urgencia) {
     if (!urgencia) {
         return;
     }
 
     let atendimento = procurarAtendimento(id);
+    if (!atendimento) { mostrarMensagem("Atendimento não encontrado."); return; }
 
     atendimento.urgencia = urgencia;
     atendimento.situacao = "aguardando_medico";
+    atendimento.triagem = atendimento.triagem || {
+        pressao: "", pulso: "", respiracao: "", temperatura: "", saturacao: "", dor: "",
+        urgencia, observacoes: "Classificação registrada pela fila rápida.", profissional: perfilAtual,
+        realizadaEm: new Date().toISOString()
+    };
+    atendimento.triagem.urgencia = urgencia;
 
-    salvarNoBanco();
-    listarAtendimentos();
-    if (document.getElementById("telaTriagem") && !document.getElementById("telaTriagem").hidden) {
-        mostrarFilaTriagem();
+    if (await salvarNoBanco()) {
+        listarAtendimentos();
+        if (document.getElementById("telaTriagem") && !document.getElementById("telaTriagem").hidden) {
+            mostrarFilaTriagem();
+        }
+        mostrarFilaMedico();
+        mostrarMensagem("Triagem concluída.");
     }
-    mostrarMensagem("Triagem concluída.");
 }
 
 
@@ -1253,176 +1199,6 @@ function listarAtendimentos() {
             </tr>
         `;
     }
-}
-
-
-/* PACIENTE */
-
-function criarAtendimentoPaciente(evento) {
-    evento.preventDefault();
-
-    let nome =
-        document.getElementById("nomeNovoPaciente").value.trim();
-
-    let nascimento =
-        document.getElementById("nascimentoNovoPaciente").value;
-
-    let telefone =
-        document.getElementById("telefoneNovoPaciente").value;
-
-    let sintomas =
-        document.getElementById("sintomasNovoPaciente").value.trim();
-
-    if (
-        nome === "" ||
-        nascimento === "" ||
-        sintomas === ""
-    ) {
-        mostrarMensagem("Preencha os campos obrigatórios.");
-        return;
-    }
-
-    let novoAtendimento = {
-        id: Date.now(),
-        numero: gerarNumeroAtendimento(),
-        criado: new Date().toISOString(),
-        situacao: "aguardando_triagem",
-        urgencia: "Não definida",
-        sintomas: sintomas,
-
-        paciente: {
-            nome: nome,
-            cpf: cpfPacienteLogado,
-            nascimento: nascimento,
-            telefone: telefone,
-            rg: "",
-            mae: "",
-            pai: "",
-            endereco: ""
-        }
-    };
-
-    atendimentos.push(novoAtendimento);
-
-    salvarNoBanco();
-
-    mostrarMensagem("Atendimento solicitado.");
-
-    mostrarAreaPaciente();
-}
-
-function procurarAtendimentoPaciente() {
-    let atendimentoEncontrado = null;
-
-    atendimentos.forEach(function(atendimento) {
-        if (
-            atendimento.paciente.cpf ===
-            cpfPacienteLogado
-        ) {
-            atendimentoEncontrado = atendimento;
-        }
-    });
-
-    return atendimentoEncontrado;
-}
-
-function mostrarAreaPaciente() {
-    let atendimento =
-        procurarAtendimentoPaciente();
-
-    let formulario =
-        document.getElementById("cadastroPaciente");
-
-    let acompanhamento =
-        document.getElementById("acompanhamentoPaciente");
-
-    if (!atendimento) {
-        formulario.hidden = false;
-        acompanhamento.hidden = true;
-        return;
-    }
-
-    if (
-        atendimento.situacao === "aguardando_triagem" ||
-        atendimento.situacao === "aguardando_medico"
-    ) {
-        formulario.hidden = true;
-    } else {
-        formulario.hidden = false;
-    }
-
-    acompanhamento.hidden = false;
-
-    mostrarSituacaoPaciente(atendimento);
-}
-
-function mostrarSituacaoPaciente(atendimento) {
-    let agora = new Date();
-    let inicio = new Date(atendimento.criado);
-
-    let minutos =
-        Math.floor((agora - inicio) / 60000);
-
-    let tempoEspera;
-
-    if (minutos < 60) {
-        tempoEspera =
-            minutos + " minutos";
-    } else {
-        let horas =
-            Math.floor(minutos / 60);
-
-        let minutosRestantes =
-            minutos % 60;
-
-        tempoEspera =
-            horas +
-            "h " +
-            minutosRestantes +
-            "min";
-    }
-
-    document.getElementById(
-        "dadosAtendimentoPaciente"
-    ).innerHTML = `
-        <p>
-            <b>Atendimento:</b>
-            ${atendimento.numero}
-        </p>
-
-        <p>
-            <b>Sintomas informados:</b>
-            ${atendimento.sintomas}
-        </p>
-
-        <div class="status">
-            <div>
-                <small>Data</small>
-
-                <strong>
-                    ${new Date(atendimento.criado)
-                        .toLocaleString("pt-BR")}
-                </strong>
-            </div>
-
-            <div>
-                <small>Tempo de espera</small>
-                <strong>${tempoEspera}</strong>
-            </div>
-
-            <div>
-                <small>Urgência</small>
-                <strong>${atendimento.urgencia}</strong>
-            </div>
-
-            <div>
-                <small>Situação</small>
-                <strong>
-                    ${nomeDaSituacao(atendimento.situacao)}
-                </strong>
-            </div>
-        </div>
-    `;
 }
 
 
@@ -1724,7 +1500,7 @@ function revisarAlta() {
     ).showModal();
 }
 
-function confirmarAlta() {
+async function confirmarAlta() {
     let atendimento =
         procurarAtendimento(
             atendimentoSelecionado
@@ -1739,60 +1515,24 @@ function confirmarAlta() {
     atendimento.situacao =
         "confirmado";
 
-    salvarNoBanco();
-
-    document.getElementById(
-        "janelaAlta"
-    ).close();
-
-    atendimentoSelecionado = null;
-
-    mostrarFilaMedico();
-
-    mostrarMensagem(
-        "Alta confirmada."
-    );
+    if (await salvarNoBanco()) {
+        document.getElementById("janelaAlta").close();
+        atendimentoSelecionado = null;
+        mostrarFilaMedico();
+        listarAtendimentos();
+        mostrarMensagem("Alta confirmada.");
+    }
 }
 
 
 /* FORMATAÇÃO AUTOMÁTICA DO CPF */
-
-document.getElementById(
-    "cpfPaciente"
-).addEventListener(
-    "input",
-    function() {
-        this.value =
-            formatarCpf(this.value);
-    }
-);
-
-document.getElementById(
-    "cpfLoginPaciente"
-).addEventListener(
-    "input",
-    function() {
-        this.value =
-            formatarCpf(this.value);
-    }
-);
-
-
-/* ATUALIZA O TEMPO DO PACIENTE */
-
-setInterval(
-    function() {
-        if (
-            perfilAtual === "paciente"
-        ) {
-            mostrarAreaPaciente();
-        }
-    },
-    30000
-);
+["cpfPaciente", "cpfFuncionario", "novoProfCpf"].forEach(function(id) {
+    const campo = document.getElementById(id);
+    if (!campo) return;
+    campo.addEventListener("input", function() { this.value = formatarCpf(this.value); });
+});
 
 </script>
 
 </body>
 </html>
-
